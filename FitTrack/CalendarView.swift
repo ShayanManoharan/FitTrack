@@ -70,12 +70,12 @@ struct WorkoutCalendarView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 state.refreshToday(Date())
-                savedWorkouts.refresh()
+                savedWorkouts.refreshAllPages()
             }
         }
         .onAppear {
             state.refreshToday(Date())
-            savedWorkouts.load()
+            savedWorkouts.refreshAllPages()
             print("[Lifecycle] CalendarView appeared")
         }
         .onDisappear { print("[Lifecycle] CalendarView disappeared") }

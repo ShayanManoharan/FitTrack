@@ -26,6 +26,37 @@ struct SavedWorkoutsStoreTests {
         #expect(store.errorMessage == nil)
     }
 
+    @Test func loadingNextPageAppendsResultsWithoutDuplicates() async {
+        let repository = StubSavedWorkoutRepository()
+        repository.readResult = .success((1...11).map { workout("saved-\($0)") })
+        let store = SavedWorkoutsStore(repository: repository)
+
+        store.loadFirstPage()
+        while store.isBusy { await Task.yield() }
+        #expect(store.workouts.count == SavedWorkoutsStore.pageSize)
+        #expect(repository.readCount == 1)
+
+        store.loadNextPage()
+        while store.isBusy { await Task.yield() }
+        #expect(store.workouts.count == 11)
+        #expect(Set(store.workouts.map(\.id)).count == 11)
+        #expect(repository.readCount == 2)
+    }
+
+    @Test func exhaustedResultsDoNotRequestAnotherPage() async {
+        let repository = StubSavedWorkoutRepository()
+        repository.readResult = .success((1...3).map { workout("saved-\($0)") })
+        let store = SavedWorkoutsStore(repository: repository)
+
+        store.loadFirstPage()
+        while store.isBusy { await Task.yield() }
+        #expect(store.workouts.count == 3)
+
+        store.loadNextPage()
+        #expect(repository.readCount == 1)
+        #expect(store.workouts.count == 3)
+    }
+
     @Test func renameKeepsDocumentIdentityAndOtherWorkoutFields() async throws {
         let repository = StubSavedWorkoutRepository()
         let original = workout()
@@ -110,6 +141,33 @@ private final class StubSavedWorkoutRepository: SavedWorkoutRepository {
     func fetchWorkouts(completion: @escaping (Result<[Workout], Error>) -> Void) {
         readCount += 1
         completion(readResult)
+    }
+    func fetchWorkouts(
+        after cursor: WorkoutPageCursor?,
+        pageSize: Int,
+        completion: @escaping (Result<WorkoutPage, Error>) -> Void
+    ) {
+        readCount += 1
+        switch readResult {
+        case .failure(let error):
+            completion(.failure(error))
+        case .success(let workouts):
+            let sorted = workouts.sorted {
+                if $0.date == $1.date { return $0.workoutID > $1.workoutID }
+                return $0.date > $1.date
+            }
+            let remaining = sorted.filter { workout in
+                guard let cursor else { return true }
+                if workout.date == cursor.date { return workout.workoutID < cursor.workoutID }
+                return workout.date < cursor.date
+            }
+            let page = Array(remaining.prefix(pageSize))
+            let hasMore = remaining.count >= pageSize
+            let nextCursor = page.last.map {
+                WorkoutPageCursor(date: $0.date, workoutID: $0.workoutID)
+            }
+            completion(.success(WorkoutPage(workouts: page, nextCursor: nextCursor, hasMore: hasMore)))
+        }
     }
     func updateWorkout(_ workout: Workout, completion: @escaping (Result<Void, Error>) -> Void) {
         updated = workout

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SavedWorkoutsView: View {
     @ObservedObject var store: SavedWorkoutsStore
+    @State private var didLoadFirstPage = false
     @State private var editing: Workout?
     @State private var deleting: Workout?
 
@@ -21,7 +22,7 @@ struct SavedWorkoutsView: View {
                     Text("No saved workouts. Finish a workout and tap Save Workout first.")
                 }
             }
-            ForEach(store.workouts) { workout in
+            ForEach(Array(store.workouts.enumerated()), id: \.element.id) { index, workout in
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(workout.workoutType).font(.headline)
@@ -35,6 +36,11 @@ struct SavedWorkoutsView: View {
                     Button("Rename workout") { editing = workout }.disabled(store.isBusy)
                     Button("Delete workout", role: .destructive) { deleting = workout }.disabled(store.isBusy)
                 }
+                .onAppear {
+                    if index == store.workouts.count - 1 {
+                        store.loadNextPage()
+                    }
+                }
             }
         }
         .navigationTitle("Saved workouts")
@@ -44,7 +50,11 @@ struct SavedWorkoutsView: View {
                 Button("Refresh", action: { store.refresh() }).disabled(store.isBusy)
             }
         }
-        .onAppear { store.load() }
+        .onAppear {
+            guard !didLoadFirstPage else { return }
+            didLoadFirstPage = true
+            store.loadFirstPage()
+        }
         .sheet(item: $editing) { workout in
             NavigationStack { RenameSavedWorkoutView(store: store, workout: workout) }
         }

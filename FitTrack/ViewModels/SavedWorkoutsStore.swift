@@ -4,33 +4,96 @@ import Foundation
 /// State for the existing repository's cloud read, update, and delete operations.
 @MainActor
 final class SavedWorkoutsStore: ObservableObject {
+    static let pageSize = 10
+
     @Published private(set) var workouts: [Workout] = []
     @Published private(set) var isBusy = false
     @Published private(set) var errorMessage: String?
     private let repository: any SavedWorkoutRepository
+    private var nextCursor: WorkoutPageCursor?
+    private var hasMorePages = true
+    private var loadsAllPages = false
 
     init(repository: any SavedWorkoutRepository = WorkoutRepository()) {
         self.repository = repository
     }
 
     func load() {
+        loadFirstPage()
+    }
+
+    func loadFirstPage() {
         guard !isBusy else { return }
+        workouts = []
+        nextCursor = nil
+        hasMorePages = true
+        loadsAllPages = false
         isBusy = true
         errorMessage = nil
-        repository.fetchWorkouts { [weak self] result in
+        fetchNextPage()
+    }
+
+    func loadNextPage() {
+        guard !isBusy, hasMorePages else { return }
+        loadsAllPages = false
+        isBusy = true
+        errorMessage = nil
+        fetchNextPage()
+    }
+
+    func loadAllPages() {
+        guard !isBusy else { return }
+        loadsAllPages = true
+        if workouts.isEmpty && nextCursor == nil {
+            hasMorePages = true
+        }
+        guard hasMorePages else {
+            loadsAllPages = false
+            return
+        }
+        isBusy = true
+        errorMessage = nil
+        fetchNextPage()
+    }
+
+    private func fetchNextPage() {
+        repository.fetchWorkouts(after: nextCursor, pageSize: Self.pageSize) { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }
-                self.isBusy = false
                 switch result {
-                case .success(let workouts): self.workouts = workouts
-                case .failure(let error): self.errorMessage = error.localizedDescription
+                case .success(let page):
+                    let existingIDs = Set(self.workouts.map(\.id))
+                    self.workouts.append(contentsOf: page.workouts.filter { !existingIDs.contains($0.id) })
+                    self.nextCursor = page.nextCursor
+                    self.hasMorePages = page.hasMore && page.nextCursor != nil
+                    self.isBusy = false
+                    if self.loadsAllPages && self.hasMorePages {
+                        self.loadAllPages()
+                    } else {
+                        self.loadsAllPages = false
+                    }
+                case .failure(let error):
+                    self.isBusy = false
+                    self.loadsAllPages = false
+                    self.errorMessage = error.localizedDescription
                 }
             }
         }
     }
 
     func refresh() {
-        load()
+        loadFirstPage()
+    }
+
+    func refreshAllPages() {
+        guard !isBusy else { return }
+        workouts = []
+        nextCursor = nil
+        hasMorePages = true
+        loadsAllPages = true
+        isBusy = true
+        errorMessage = nil
+        fetchNextPage()
     }
 
     func rename(_ workout: Workout, to name: String, onSuccess: @escaping () -> Void) {
