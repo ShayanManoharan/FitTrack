@@ -60,11 +60,12 @@ final class WorkoutRepository: SavedWorkoutRepository {
         id: String,
         completion: @escaping (Result<Workout, Error>) -> Void
     ) {
+        guard requireNetwork(completion) else { return }
         guard let reference = workoutReference(id: id) else {
             completion(.failure(WorkoutRepositoryError.unauthenticated))
             return
         }
-        reference.getDocument { [weak self] snapshot, error in
+        reference.getDocument(source: .server) { [weak self] snapshot, error in
             guard let self else { return }
             if let error {
                 completion(.failure(error))
@@ -81,13 +82,14 @@ final class WorkoutRepository: SavedWorkoutRepository {
     func fetchWorkouts(
         completion: @escaping (Result<[Workout], Error>) -> Void
     ) {
+        guard requireNetwork(completion) else { return }
         guard let collection = workoutsCollection() else {
             completion(.failure(WorkoutRepositoryError.unauthenticated))
             return
         }
         collection
             .order(by: "date", descending: true)
-            .getDocuments { [weak self] snapshot, error in
+            .getDocuments(source: .server) { [weak self] snapshot, error in
                 guard let self else { return }
                 if let error {
                     completion(.failure(error))
@@ -109,6 +111,7 @@ final class WorkoutRepository: SavedWorkoutRepository {
             completion(.failure(WorkoutRepositoryError.invalidPageSize))
             return
         }
+        guard requireNetwork(completion) else { return }
         guard let collection = workoutsCollection() else {
             completion(.failure(WorkoutRepositoryError.unauthenticated))
             return
@@ -120,7 +123,7 @@ final class WorkoutRepository: SavedWorkoutRepository {
         if let cursor {
             query = query.start(after: [Timestamp(date: cursor.date), cursor.workoutID])
         }
-        query.limit(to: pageSize).getDocuments { [weak self] snapshot, error in
+        query.limit(to: pageSize).getDocuments(source: .server) { [weak self] snapshot, error in
             guard let self else { return }
             if let error {
                 completion(.failure(error))
@@ -162,6 +165,7 @@ final class WorkoutRepository: SavedWorkoutRepository {
         id: String,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
+        guard requireNetwork(completion) else { return }
         guard let reference = workoutReference(id: id) else {
             completion(.failure(WorkoutRepositoryError.unauthenticated))
             return
@@ -180,6 +184,7 @@ final class WorkoutRepository: SavedWorkoutRepository {
         merge: Bool,
         completion: @escaping (Result<Void, Error>) -> Void
     ) {
+        guard requireNetwork(completion) else { return }
         guard let reference = workoutReference(id: workout.workoutID) else {
             completion(.failure(WorkoutRepositoryError.unauthenticated))
             return
@@ -194,6 +199,14 @@ final class WorkoutRepository: SavedWorkoutRepository {
                 completion(.success(()))
             }
         }
+    }
+
+    private func requireNetwork<Value>(_ completion: (Result<Value, Error>) -> Void) -> Bool {
+        guard NetworkAvailability.shared.isAvailable else {
+            completion(.failure(CloudRequestError.offline))
+            return false
+        }
+        return true
     }
 
     private func workoutsCollection() -> CollectionReference? {

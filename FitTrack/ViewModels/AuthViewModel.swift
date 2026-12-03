@@ -14,6 +14,7 @@ final class AuthViewModel: ObservableObject {
     @Published private(set) var errorMessage: String?
 
     private let repository: AuthRepository
+    private let deadline = CloudRequestDeadline()
 
     init(repository: AuthRepository = AuthRepository()) {
         self.repository = repository
@@ -97,11 +98,16 @@ final class AuthViewModel: ObservableObject {
         onSuccess: (() -> Void)? = nil,
         _ operation: (@escaping (Result<AuthenticatedUser, Error>) -> Void) -> Void
     ) {
+        guard !isLoading else { return }
         isLoading = true
         errorMessage = nil
+        let request = deadline.start(after: .seconds(15)) { [weak self] in
+            self?.isLoading = false
+            self?.errorMessage = CloudRequestError.timedOut.localizedDescription
+        }
         operation { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.deadline.finish(request) else { return }
                 self.isLoading = false
                 if case let .failure(error) = result {
                     self.errorMessage = error.localizedDescription

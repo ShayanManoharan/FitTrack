@@ -17,6 +17,8 @@ final class WorkoutStore: ObservableObject {
     private let requiresAuthentication: Bool
     private let saveRemote: @MainActor (Workout, @escaping (Result<Void, Error>) -> Void) -> Void
     private let onWorkoutSaved: (() -> Void)?
+    private let requestTimeout: Duration
+    private let saveDeadline = CloudRequestDeadline()
 
     static let gyms = GymCatalog.gyms
     var gymName: String { Self.gyms.first { $0.id == gymID }?.name ?? "RPAC" }
@@ -26,9 +28,11 @@ final class WorkoutStore: ObservableObject {
 
     init(defaults: UserDefaults = .standard,
          authRepository: AuthRepository = AuthRepository(),
+         requestTimeout: Duration = .seconds(15),
          onWorkoutSaved: (() -> Void)? = nil,
          saveRemote: (@MainActor (Workout, @escaping (Result<Void, Error>) -> Void) -> Void)? = nil) {
         self.defaults = defaults
+        self.requestTimeout = requestTimeout
         self.authRepository = authRepository
         self.requiresAuthentication = saveRemote == nil
         self.onWorkoutSaved = onWorkoutSaved
@@ -160,9 +164,15 @@ final class WorkoutStore: ObservableObject {
                             equipment: exercise.equipment, setResults: exercise.sets,
                             isSkipped: exercise.isSkipped)
         })
+        let request = saveDeadline.start(after: requestTimeout) { [weak self] in
+            guard let self else { return }
+            self.isSaving = false
+            self.saveMessage = CloudRequestError.timedOut.localizedDescription
+            self.persist()
+        }
         saveRemote(workout) { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.saveDeadline.finish(request), self.session?.id == session.id else { return }
                 self.isSaving = false
                 switch result {
                 case .success:

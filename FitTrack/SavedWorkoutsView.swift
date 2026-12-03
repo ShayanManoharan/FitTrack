@@ -20,6 +20,7 @@ struct SavedWorkoutsView: View {
                 if store.isBusy { ProgressView("Loading or saving…") }
                 if let error = store.errorMessage {
                     Text(error).font(.footnote).foregroundStyle(.red)
+                    Button("Retry", action: store.refresh).disabled(store.isBusy)
                 } else if store.workouts.isEmpty && !store.isBusy {
                     Text("No saved workouts. Finish a workout and tap Save Workout first.")
                 }
@@ -39,7 +40,7 @@ struct SavedWorkoutsView: View {
                     Button("Delete workout", role: .destructive) { deleting = workout }.disabled(store.isBusy)
                 }
                 .onAppear {
-                    if index == store.workouts.count - 1 {
+                    if index == store.workouts.count - 1 && store.errorMessage == nil {
                         store.loadNextPage()
                     }
                 }
@@ -55,7 +56,7 @@ struct SavedWorkoutsView: View {
         .onAppear {
             guard !didLoadFirstPage else { return }
             didLoadFirstPage = true
-            store.loadFirstPage()
+            store.load()
         }
         .sheet(item: $editing) { workout in
             NavigationStack { RenameSavedWorkoutView(store: store, workout: workout) }

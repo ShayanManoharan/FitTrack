@@ -1,7 +1,7 @@
 import Combine
 import Foundation
 
-/// State for the existing repository's cloud read, update, and delete operations.
+/// One account's shared history. Failed refreshes keep the last successful snapshot.
 @MainActor
 final class SavedWorkoutsStore: ObservableObject {
     static let pageSize = 10
@@ -10,107 +10,96 @@ final class SavedWorkoutsStore: ObservableObject {
     @Published private(set) var isBusy = false
     @Published private(set) var errorMessage: String?
     private let repository: any SavedWorkoutRepository
+    private let requestTimeout: Duration
+    private let deadline = CloudRequestDeadline()
     private var nextCursor: WorkoutPageCursor?
     private var hasMorePages = true
-    private var loadsAllPages = false
+    private var hasLoadedFirstPage = false
+    private var wantsAllPages = false
     private var refreshPending = false
-    private var refreshAllPending = false
 
-    init(repository: any SavedWorkoutRepository = WorkoutRepository()) {
+    init(repository: any SavedWorkoutRepository = WorkoutRepository(), requestTimeout: Duration = .seconds(15)) {
         self.repository = repository
+        self.requestTimeout = requestTimeout
     }
 
     func load() {
+        guard !hasLoadedFirstPage || errorMessage != nil else { return }
         loadFirstPage()
     }
 
     func loadFirstPage() {
         guard !isBusy else { return }
-        workouts = []
-        nextCursor = nil
-        hasMorePages = true
-        loadsAllPages = false
-        isBusy = true
-        errorMessage = nil
-        fetchNextPage()
+        readPage(after: nil, replacing: [], allPages: wantsAllPages)
     }
 
     func loadNextPage() {
         guard !isBusy, hasMorePages else { return }
-        loadsAllPages = false
-        isBusy = true
-        errorMessage = nil
-        fetchNextPage()
+        readPage(after: nextCursor, replacing: nil, allPages: wantsAllPages)
     }
 
     func loadAllPages() {
-        guard !isBusy else { return }
-        loadsAllPages = true
-        if workouts.isEmpty && nextCursor == nil {
-            hasMorePages = true
-        }
-        guard hasMorePages else {
-            loadsAllPages = false
-            return
-        }
-        isBusy = true
-        errorMessage = nil
-        fetchNextPage()
+        wantsAllPages = true
+        guard !isBusy else { refreshPending = true; return }
+        guard hasMorePages else { return }
+        readPage(after: nextCursor, replacing: nil, allPages: true)
     }
 
-    private func fetchNextPage() {
-        repository.fetchWorkouts(after: nextCursor, pageSize: Self.pageSize) { [weak self] result in
+    func refresh() {
+        guard !isBusy else { refreshPending = true; return }
+        loadFirstPage()
+    }
+
+    func refreshAllPages() {
+        // Calendar's complete history must not shrink to ten records on later navigation.
+        wantsAllPages = true
+        refresh()
+    }
+
+    private func readPage(after cursor: WorkoutPageCursor?, replacing replacement: [Workout]?, allPages: Bool) {
+        let request = beginRequest()
+        repository.fetchWorkouts(after: cursor, pageSize: Self.pageSize) { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
-                defer { self.runPendingRefresh() }
+                guard let self, self.deadline.finish(request) else { return }
+                self.isBusy = false
                 switch result {
                 case .success(let page):
-                    let existingIDs = Set(self.workouts.map(\.id))
-                    self.workouts.append(contentsOf: page.workouts.filter { !existingIDs.contains($0.id) })
-                    self.nextCursor = page.nextCursor
-                    self.hasMorePages = page.hasMore && page.nextCursor != nil
-                    self.isBusy = false
-                    if self.loadsAllPages && self.hasMorePages {
-                        self.loadAllPages()
-                    } else {
-                        self.loadsAllPages = false
+                    var updated = replacement ?? self.workouts
+                    var seen = Set(updated.map(\.id))
+                    updated.append(contentsOf: page.workouts.filter { seen.insert($0.id).inserted })
+                    let hasMore = page.hasMore && page.nextCursor != nil
+                    if allPages && hasMore {
+                        // Publish a replacement only after every requested page succeeds.
+                        self.readPage(after: page.nextCursor, replacing: updated, allPages: true)
+                        return
                     }
+                    self.workouts = updated
+                    self.nextCursor = page.nextCursor
+                    self.hasMorePages = hasMore
+                    self.hasLoadedFirstPage = true
                 case .failure(let error):
-                    self.isBusy = false
-                    self.loadsAllPages = false
                     self.errorMessage = error.localizedDescription
                 }
+                self.runPendingRefresh()
             }
         }
     }
 
-    func refresh() {
-        if isBusy { refreshPending = true }
-        else { loadFirstPage() }
-    }
-
-    func refreshAllPages() {
-        guard !isBusy else {
-            refreshPending = true
-            refreshAllPending = true
-            return
-        }
-        workouts = []
-        nextCursor = nil
-        hasMorePages = true
-        loadsAllPages = true
+    private func beginRequest() -> UUID {
         isBusy = true
         errorMessage = nil
-        fetchNextPage()
+        return deadline.start(after: requestTimeout) { [weak self] in
+            guard let self else { return }
+            self.isBusy = false
+            self.errorMessage = CloudRequestError.timedOut.localizedDescription
+            self.runPendingRefresh()
+        }
     }
 
     private func runPendingRefresh() {
         guard !isBusy, refreshPending else { return }
-        let all = refreshAllPending
         refreshPending = false
-        refreshAllPending = false
-        if all { refreshAllPages() }
-        else { loadFirstPage() }
+        loadFirstPage()
     }
 
     func rename(_ workout: Workout, to name: String, onSuccess: @escaping () -> Void) {
@@ -122,12 +111,10 @@ final class SavedWorkoutsStore: ObservableObject {
         }
         var updated = workout
         updated.workoutType = name
-        isBusy = true
-        errorMessage = nil
+        let request = beginRequest()
         repository.updateWorkout(updated) { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
-                defer { self.runPendingRefresh() }
+                guard let self, self.deadline.finish(request) else { return }
                 self.isBusy = false
                 switch result {
                 case .success:
@@ -137,18 +124,17 @@ final class SavedWorkoutsStore: ObservableObject {
                     onSuccess()
                 case .failure(let error): self.errorMessage = error.localizedDescription
                 }
+                self.runPendingRefresh()
             }
         }
     }
 
     func delete(_ workout: Workout, onSuccess: @escaping () -> Void = {}) {
         guard !isBusy else { return }
-        isBusy = true
-        errorMessage = nil
+        let request = beginRequest()
         repository.deleteWorkout(id: workout.id) { [weak self] result in
             Task { @MainActor in
-                guard let self else { return }
-                defer { self.runPendingRefresh() }
+                guard let self, self.deadline.finish(request) else { return }
                 self.isBusy = false
                 switch result {
                 case .success:
@@ -156,6 +142,7 @@ final class SavedWorkoutsStore: ObservableObject {
                     onSuccess()
                 case .failure(let error): self.errorMessage = error.localizedDescription
                 }
+                self.runPendingRefresh()
             }
         }
     }

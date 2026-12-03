@@ -40,18 +40,27 @@ final class AuthRepository {
     }
 
     func signUp(email: String, password: String, completion: @escaping (Result<AuthenticatedUser, Error>) -> Void) {
+        guard NetworkAvailability.shared.isAvailable else {
+            completion(.failure(CloudRequestError.offline))
+            return
+        }
         auth.createUser(withEmail: email, password: password) { result, error in
             completion(Self.result(for: result?.user, error: error))
         }
     }
 
     func signIn(email: String, password: String, completion: @escaping (Result<AuthenticatedUser, Error>) -> Void) {
+        guard NetworkAvailability.shared.isAvailable else {
+            completion(.failure(CloudRequestError.offline))
+            return
+        }
         auth.signIn(withEmail: email, password: password) { result, error in
             completion(Self.result(for: result?.user, error: error))
         }
     }
 
     func updateName(_ name: String) async throws -> AuthenticatedUser {
+        guard NetworkAvailability.shared.isAvailable else { throw CloudRequestError.offline }
         guard let user = auth.currentUser else { throw AuthRepositoryError.missingAuthenticatedUser }
         let change = user.createProfileChangeRequest()
         change.displayName = name
@@ -60,6 +69,7 @@ final class AuthRepository {
     }
 
     func requestEmailChange(to email: String, password: String) async throws {
+        guard NetworkAvailability.shared.isAvailable else { throw CloudRequestError.offline }
         guard let user = auth.currentUser, let currentEmail = user.email else {
             throw AuthRepositoryError.missingAuthenticatedUser
         }
@@ -69,6 +79,7 @@ final class AuthRepository {
     }
 
     func reloadUser() async throws -> AuthenticatedUser? {
+        guard NetworkAvailability.shared.isAvailable else { throw CloudRequestError.offline }
         guard let user = auth.currentUser else { return nil }
         try await user.reload()
         return auth.currentUser.map(Self.makeUser)

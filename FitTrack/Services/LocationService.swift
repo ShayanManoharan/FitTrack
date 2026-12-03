@@ -47,7 +47,10 @@ final class LocationService: NSObject, ObservableObject, @preconcurrency CLLocat
         requested = true
         location = nil
         refreshAuthorization()
-        if authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+        if authorizationStatus == .notDetermined {
+            armTimeout()
+            manager.requestWhenInUseAuthorization()
+        }
     }
 
     /// Recheck on returning from Settings; never request permission without a user action.
@@ -113,6 +116,11 @@ final class LocationService: NSObject, ObservableObject, @preconcurrency CLLocat
 
     private func beginLocationRequest() {
         status = .locating
+        armTimeout()
+        manager.requestLocation()
+    }
+
+    private func armTimeout() {
         timeoutTask?.cancel()
         let timeout = requestTimeout
         timeoutTask = Task { [weak self] in
@@ -121,7 +129,6 @@ final class LocationService: NSObject, ObservableObject, @preconcurrency CLLocat
             guard let self, self.requested, !Task.isCancelled else { return }
             self.unavailable()
         }
-        manager.requestLocation()
     }
 
     private func unavailable() {
