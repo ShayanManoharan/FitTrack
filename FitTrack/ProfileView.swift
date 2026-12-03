@@ -7,14 +7,16 @@ struct ProfileView: View {
     @State private var panel: ProfilePanel?
     @State private var savedNotice = false
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Profile").font(.system(size: 27, weight: .bold)).tracking(-0.8)
+                    Text("Profile").fitTrackFont(size: 27, weight: .bold).tracking(-0.8)
                         .padding(.bottom, 16).accessibilityAddTraits(.isHeader)
                     identity
-                    if geometry.size.width > 700 {
+                    if geometry.size.width > 700 && !textSize.isAccessibilitySize {
                         HStack(alignment: .top, spacing: 26) {
                             preferences.frame(maxWidth: .infinity)
                             VStack(spacing: 0) { settings; account }.frame(maxWidth: .infinity)
@@ -29,7 +31,7 @@ struct ProfileView: View {
         }
         .overlay(alignment: .bottom) {
             if savedNotice {
-                Text("Changes saved").font(.system(size: 13)).foregroundStyle(.white)
+                Text("Changes saved").fitTrackFont(size: 13).foregroundStyle(.white)
                     .padding(12).frame(maxWidth: .infinity).background(FitTrackStyle.accent)
                     .clipShape(RoundedRectangle(cornerRadius: 11)).padding(22)
                     .accessibilityIdentifier("profileSavedNotice")
@@ -62,19 +64,19 @@ struct ProfileView: View {
     private var identity: some View {
         HStack(spacing: 12) {
             Text(String(profile.settings.name.first ?? "F").uppercased())
-                .font(.system(size: 20, weight: .heavy)).foregroundStyle(FitTrackStyle.accent)
-                .frame(width: 48, height: 48).background(FitTrackStyle.pale).clipShape(Circle())
+                .fitTrackFont(size: 20, weight: .heavy).foregroundStyle(FitTrackStyle.accent)
+                .frame(minWidth: 48, minHeight: 48).background(FitTrackStyle.pale).clipShape(Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(profile.settings.name).font(.system(size: 17, weight: .bold))
-                Text("FITTRACK member").font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted)
+                Text(profile.settings.name).fitTrackFont(size: 17, weight: .bold)
+                Text("FITTRACK member").fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted)
             }
             Spacer()
         }.fitTrackCard()
     }
 
     private func heading(_ title: String) -> some View {
-        Text(title.uppercased()).font(.system(size: 12, weight: .heavy)).tracking(1)
+        Text(title.uppercased()).fitTrackFont(size: 12, weight: .heavy).tracking(1)
             .foregroundStyle(FitTrackStyle.muted).padding(.top, 20).padding(.bottom, 8)
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
     }
@@ -121,21 +123,21 @@ struct ProfileView: View {
                     .background(destructive ? Color(red: 1, green: 0.94, blue: 0.94) : FitTrackStyle.pale)
                     .clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 14, weight: .bold))
+                    Text(title).fitTrackFont(size: 14, weight: .bold)
                         .foregroundStyle(destructive ? Color(red: 0.65, green: 0.24, blue: 0.22) : FitTrackStyle.ink)
-                    if let detail { Text(detail).font(.system(size: 11)).foregroundStyle(FitTrackStyle.muted) }
+                    if let detail { Text(detail).fitTrackFont(size: 11).foregroundStyle(FitTrackStyle.muted) }
                 }
                 Spacer()
-                Text("›").font(.system(size: 21)).foregroundStyle(FitTrackStyle.tabMuted).accessibilityHidden(true)
+                Text("›").fitTrackFont(size: 21).foregroundStyle(FitTrackStyle.tabMuted).accessibilityHidden(true)
             }.padding(.horizontal, 15).padding(.vertical, 13).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("profile.\(selected.rawValue)")
     }
 
     private var signOutPanel: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Sign out?").font(.system(size: 21, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Text("Sign out?").fitTrackFont(size: 21, weight: .bold).accessibilityAddTraits(.isHeader)
             Text("You'll return to the sign-in page. Your saved plans, workout progress, and preferences remain on this device for this account.")
-                .font(.system(size: 13)).foregroundStyle(FitTrackStyle.muted)
+                .fitTrackFont(size: 13).foregroundStyle(FitTrackStyle.muted)
             if let error = auth.errorMessage { Text(error).font(.footnote).foregroundStyle(.red) }
             Button("Sign out") { auth.signOut() }.buttonStyle(FitTrackPrimary())
                 .accessibilityIdentifier("confirmSignOut")
@@ -177,7 +179,7 @@ private struct ProfileEditorView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(panel.title).font(.system(size: 21, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(panel.title).fitTrackFont(size: 21, weight: .bold).accessibilityAddTraits(.isHeader)
                 switch panel {
                 case .goals:
                     choice("Primary goal", selection: $draft.goal, options: ProfileSettings.goals)
@@ -225,11 +227,11 @@ private struct ProfileEditorView: View {
         && draft.email.contains("@") && !draft.email.contains(where: \.isWhitespace)
     }
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted)
+        Text(text).fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted)
     }
     private func choice(_ title: String, selection: Binding<String>, options: [String]) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 12, weight: .semibold))
+            Text(title).fitTrackFont(size: 12, weight: .semibold)
             Picker(title, selection: selection) {
                 ForEach(options, id: \.self) { Text($0).tag($0) }
             }.pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)

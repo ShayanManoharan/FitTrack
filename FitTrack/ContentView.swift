@@ -5,6 +5,22 @@ struct ContentView: View {
 
     var body: some View {
         Group {
+#if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("--ui-testing-login") {
+                LoginView()
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-testing-workout") {
+                WorkoutUITestScreen()
+            } else {
+                authenticatedContent
+            }
+#else
+            authenticatedContent
+#endif
+        }
+    }
+
+    private var authenticatedContent: some View {
+        Group {
             switch authViewModel.state {
             case .signedOut:
                 LoginView()
@@ -74,3 +90,21 @@ private struct SignedInContentView: View {
             }
     }
 }
+
+#if DEBUG
+// Deterministic start of a real workout; never uses the signed-in user's cache.
+private struct WorkoutUITestScreen: View {
+    @StateObject private var store: WorkoutStore
+    @StateObject private var profile: ProfileStore
+    init() {
+        let suite = "fittrack.ui-tests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let store = WorkoutStore(defaults: defaults, saveRemote: { _, completion in completion(.success(())) })
+        store.startWorkout()
+        _store = StateObject(wrappedValue: store)
+        _profile = StateObject(wrappedValue: ProfileStore(user: AuthenticatedUser(id: "ui-test", email: "test@example.com", displayName: "Test"), defaults: defaults))
+    }
+    var body: some View { ActiveWorkoutView(store: store, profile: profile, onHome: {}) }
+}
+#endif

@@ -12,16 +12,18 @@ struct LoginView: View {
     private enum Field: Hashable { case name, email, password }
     private let tabBackground = Color(red: 234 / 255, green: 241 / 255, blue: 239 / 255)
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         GeometryReader { geometry in
-            let landscape = geometry.size.width > 700 && geometry.size.width > geometry.size.height
+            let landscape = geometry.size.width > 700 && geometry.size.width > geometry.size.height && !textSize.isAccessibilitySize
             if landscape {
                 HStack(spacing: 0) {
                     landscapeBrand.frame(width: geometry.size.width * 0.42)
                     ScrollView {
                         loginContent(compact: true)
                             .padding(.horizontal, 48).padding(.top, 15).padding(.bottom, 20)
-                            .frame(minHeight: geometry.size.height, alignment: .top)
+                            .frame(minHeight: max(0, geometry.size.height), alignment: .top)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .frame(maxWidth: .infinity)
@@ -33,7 +35,7 @@ struct LoginView: View {
                         .padding(.top, geometry.size.height < 695 ? 22 : 42)
                         .padding(.bottom, 28)
                         .frame(maxWidth: 480)
-                        .frame(minHeight: geometry.size.height, alignment: .top)
+                        .frame(minHeight: max(0, geometry.size.height), alignment: .top)
                         .frame(maxWidth: .infinity)
                 }.scrollDismissesKeyboard(.interactively)
             }
@@ -51,10 +53,10 @@ struct LoginView: View {
 
     private var landscapeBrand: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("FITTRACK").font(.system(size: 35, weight: .heavy)).tracking(2)
+            Text("FITTRACK").fitTrackFont(size: 35, weight: .heavy).tracking(2)
                 .foregroundStyle(.white)
             Text("Build your routine.\nTrack every step.")
-                .font(.system(size: 21)).lineSpacing(6)
+                .fitTrackFont(size: 21).lineSpacing(6)
                 .foregroundStyle(Color(red: 223 / 255, green: 244 / 255, blue: 239 / 255))
             Spacer(minLength: 0)
         }
@@ -67,19 +69,19 @@ struct LoginView: View {
     private func loginContent(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if !compact {
-                Text("F").font(.system(size: 28, weight: .heavy)).foregroundStyle(.white)
-                    .frame(width: 55, height: 55)
+                Text("F").fitTrackFont(size: 28, weight: .heavy).foregroundStyle(.white)
+                    .frame(minWidth: 55, minHeight: 55)
                     .background(FitTrackStyle.accent).clipShape(RoundedRectangle(cornerRadius: 17))
                     .shadow(color: FitTrackStyle.accent.opacity(0.2), radius: 11, y: 8)
                     .accessibilityHidden(true)
-                Text("FITTRACK").font(.system(size: 12, weight: .heavy)).tracking(1.4)
+                Text("FITTRACK").fitTrackFont(size: 12, weight: .heavy).tracking(1.4)
                     .foregroundStyle(FitTrackStyle.accent).padding(.top, 17).padding(.bottom, 32)
             }
             Text(isCreatingAccount ? "Create your account" : "Welcome back")
-                .font(.system(size: compact ? 26 : 30, weight: .bold)).tracking(-1)
-                .accessibilityAddTraits(.isHeader)
+                .fitTrackFont(size: compact ? 26 : 30, weight: .bold).tracking(-1)
+                .accessibilityAddTraits(.isHeader).accessibilityIdentifier("loginHeading")
             Text(isCreatingAccount ? "Start building a workout routine that fits you." : "Sign in to pick up where you left off.")
-                .font(.system(size: 14)).foregroundStyle(FitTrackStyle.muted)
+                .fitTrackFont(size: 14).foregroundStyle(FitTrackStyle.muted)
                 .lineSpacing(3).padding(.top, 7).padding(.bottom, compact ? 8 : 25)
             accountTabs.padding(.bottom, compact ? 5 : 22)
             if isCreatingAccount {
@@ -117,13 +119,13 @@ struct LoginView: View {
                     isPasswordVisible.toggle()
                 } label: {
                     Text(isPasswordVisible ? "Hide" : "Show")
-                        .font(.system(size: 12, weight: .heavy)).foregroundStyle(FitTrackStyle.accent)
-                        .frame(minWidth: 44, minHeight: 24)
+                        .fitTrackFont(size: 12, weight: .heavy).foregroundStyle(FitTrackStyle.accent)
+                        .frame(minWidth: 44, minHeight: 44)
                 }.buttonStyle(.plain)
                     .accessibilityLabel(isPasswordVisible ? "Hide password" : "Show password")
             }.modifier(LoginFieldStyle(focused: focusedField == .password, compact: compact))
             if let error = authViewModel.errorMessage {
-                Text(error).font(.system(size: 12)).foregroundStyle(Color(red: 165 / 255, green: 61 / 255, blue: 55 / 255))
+                Text(error).fitTrackFont(size: 12).foregroundStyle(Color(red: 165 / 255, green: 61 / 255, blue: 55 / 255))
                     .padding(.top, 10).accessibilityIdentifier("loginError")
             } else {
                 Color.clear.frame(height: compact ? 10 : 28).accessibilityHidden(true)
@@ -131,7 +133,7 @@ struct LoginView: View {
             Button(action: submit) {
                 Group {
                     if authViewModel.isLoading { ProgressView().tint(.white).accessibilityLabel(isCreatingAccount ? "Creating account" : "Signing in") }
-                    else { Text(isCreatingAccount ? "Create account" : "Sign in").font(.system(size: 15, weight: .heavy)) }
+                    else { Text(isCreatingAccount ? "Create account" : "Sign in").fitTrackFont(size: 15, weight: .heavy) }
                 }.frame(maxWidth: .infinity, minHeight: compact ? 44 : 49)
                     .foregroundStyle(.white).background(FitTrackStyle.accent)
                     .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -141,13 +143,13 @@ struct LoginView: View {
             Text(isCreatingAccount
                  ? "Use your email and a password of at least 8 characters to create your account."
                  : "Sign in with your FITTRACK account to access your workouts.")
-                .font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted)
+                .fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted)
                 .lineSpacing(3).padding(.top, 13)
             Spacer(minLength: compact ? 10 : 28)
             (
                 Text("Move with purpose. ").foregroundStyle(FitTrackStyle.muted)
                 + Text("Track your progress.").bold().foregroundStyle(FitTrackStyle.accent)
-            ).font(.system(size: 12)).frame(maxWidth: .infinity)
+            ).fitTrackFont(size: 12).frame(maxWidth: .infinity)
         }
         .disabled(authViewModel.isLoading)
     }
@@ -168,7 +170,7 @@ struct LoginView: View {
             authViewModel.clearError()
             focusedField = nil
         } label: {
-            Text(title).font(.system(size: 14, weight: .heavy))
+            Text(title).fitTrackFont(size: 14, weight: .heavy)
                 .foregroundStyle(selected ? FitTrackStyle.accent : FitTrackStyle.muted)
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .background(selected ? Color.white : Color.clear)
@@ -178,7 +180,7 @@ struct LoginView: View {
     }
 
     private func fieldLabel(_ title: String, compact: Bool) -> some View {
-        Text(title).font(.system(size: 13, weight: .semibold))
+        Text(title).fitTrackFont(size: 13, weight: .semibold)
             .padding(.top, compact ? 8 : 14).padding(.bottom, compact ? 5 : 7)
     }
 
@@ -201,7 +203,7 @@ private struct LoginFieldStyle: ViewModifier {
     let focused: Bool
     let compact: Bool
     func body(content: Content) -> some View {
-        content.font(.system(size: 14)).padding(.horizontal, 14).padding(.vertical, compact ? 10 : 13)
+        content.fitTrackFont(size: 14).padding(.horizontal, 14).padding(.vertical, compact ? 10 : 13)
             .background(.white).clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(focused ? FitTrackStyle.accent : FitTrackStyle.line, lineWidth: focused ? 2 : 1))
     }

@@ -80,6 +80,8 @@ final class MainViewController: UIViewController {
         let footer = UIHostingController(rootView: tabBar)
         self.footer = footer
         addChild(footer)
+        footer.sizingOptions = [.intrinsicContentSize]
+        footer.view.setContentHuggingPriority(.required, for: .vertical)
         footer.view.translatesAutoresizingMaskIntoConstraints = false
         footer.view.backgroundColor = UIColor(FitTrackStyle.surface)
         view.addSubview(footer.view)
@@ -91,7 +93,7 @@ final class MainViewController: UIViewController {
             footer.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             footer.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             footer.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
-            footer.view.heightAnchor.constraint(equalToConstant: 62)
+            footer.view.heightAnchor.constraint(greaterThanOrEqualToConstant: 62)
         ])
         footer.didMove(toParent: self)
         showScreen(0)
@@ -162,7 +164,7 @@ private struct WorkoutTabBar: View {
                 Button { onSelect(index) } label: {
                     VStack(spacing: 4) {
                         Text(tabs[index].1).font(.system(size: 22)).frame(height: 25)
-                        Text(tabs[index].0).font(.system(size: 11, weight: index == selected ? .bold : .regular))
+                        Text(tabs[index].0).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.center).fitTrackFont(size: 11, weight: index == selected ? .bold : .regular)
                     }.frame(maxWidth: .infinity, minHeight: 56)
                 }.foregroundStyle(index == selected ? FitTrackStyle.accent : FitTrackStyle.tabMuted)
                     .accessibilityLabel(tabs[index].0)

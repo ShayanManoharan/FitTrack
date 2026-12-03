@@ -9,6 +9,8 @@ struct ActiveWorkoutView: View {
     @State private var showEditor = false
     @State private var confirmSkip = false
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
@@ -17,7 +19,7 @@ struct ActiveWorkoutView: View {
                         completion(session).padding(22)
                     } else if let exercise = session.currentExercise {
                         Group {
-                            if geometry.size.width > 700 {
+                            if geometry.size.width > 700 && !textSize.isAccessibilitySize {
                                 HStack(alignment: .top, spacing: 34) {
                                     overview(session, exercise).frame(maxWidth: .infinity, alignment: .leading)
                                     setsAndActions(session, exercise).frame(maxWidth: .infinity, alignment: .leading)
@@ -89,11 +91,11 @@ struct ActiveWorkoutView: View {
     private func overview(_ session: WorkoutSession, _ exercise: SessionExercise) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Button(action: onHome) { Label("ACTIVE WORKOUT", systemImage: "chevron.left") }
-                .font(.system(size: 12, weight: .bold)).frame(minHeight: 44)
+                .fitTrackFont(size: 12, weight: .bold).frame(minHeight: 44)
             VStack(alignment: .leading, spacing: 6) {
-                    Text(session.name).font(.system(size: 27, weight: .bold)).tracking(-0.8)
+                    Text(session.name).fitTrackFont(size: 27, weight: .bold).tracking(-0.8)
                 Text("\(session.exercises.count) exercises in this workout")
-                    .font(.system(size: 14)).foregroundStyle(FitTrackStyle.muted)
+                    .fitTrackFont(size: 14).foregroundStyle(FitTrackStyle.muted)
             }
             HStack(spacing: 6) {
                 ForEach(Array(session.exercises.enumerated()), id: \.element.id) { index, item in
@@ -101,12 +103,12 @@ struct ActiveWorkoutView: View {
                         .frame(height: 5)
                 }
             }.padding(.vertical, 6).accessibilityLabel("Exercise \(session.currentIndex + 1) of \(session.exercises.count)")
-            HStack(alignment: .top) {
+            let overviewLayout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top))
+            overviewLayout {
                 VStack(alignment: .leading, spacing: 8) {
                     Eyebrow(text: "Exercise \(session.currentIndex + 1) of \(session.exercises.count)")
-                    Text(exercise.name).font(.system(size: 24, weight: .bold)).tracking(-0.5)
-                        .accessibilityIdentifier("currentExercise")
-                    Text("\(exercise.muscleGroup) · \(exercise.equipment)").font(.system(size: 12))
+                    Text(exercise.name).fitTrackFont(size: 24, weight: .bold).accessibilityIdentifier("currentExercise").tracking(-0.5)
+                    Text("\(exercise.muscleGroup) · \(exercise.equipment)").fitTrackFont(size: 12)
                         .foregroundStyle(FitTrackStyle.muted)
                 }
                 Spacer(minLength: 4)
@@ -118,18 +120,35 @@ struct ActiveWorkoutView: View {
     private func setsAndActions(_ session: WorkoutSession, _ exercise: SessionExercise) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Planned sets").font(.system(size: 16, weight: .bold))
+                Text("Planned sets").fitTrackFont(size: 16, weight: .bold)
                 Spacer()
-                Button("Edit details") { showEditor = true }.font(.system(size: 13, weight: .bold)).frame(minHeight: 44)
+                Button("Edit details") { showEditor = true }.fitTrackFont(size: 13, weight: .bold).frame(minHeight: 44)
                     .accessibilityIdentifier("editSetTargets")
             }
+            if textSize.isAccessibilitySize {
+                VStack(spacing: 12) {
+                    ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
+                        VStack(alignment: .leading, spacing: 8) {
+                            Button { store.completeSet(set.id) } label: {
+                                Label("Set \(index + 1): \(set.isComplete ? "Complete" : "Incomplete")",
+                                      systemImage: set.isComplete ? "checkmark.square.fill" : "square")
+                                    .font(.headline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }.accessibilityIdentifier("workoutSet.\(index)")
+                                .accessibilityValue(set.isComplete ? "Complete" : "Incomplete")
+                            Text("Weight: \(weightUnit.label(pounds: set.weight))")
+                            Text("Reps: \(set.reps)")
+                            Text("Rest: \(set.rest) seconds")
+                        }.font(.body).fitTrackCard()
+                    }
+                }
+            } else {
             VStack(spacing: 0) {
                 HStack {
                     Text("Done").frame(width: 44, alignment: .leading)
                     Text("Weight").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Reps").frame(maxWidth: .infinity, alignment: .leading)
                     Text("Rest").frame(maxWidth: .infinity, alignment: .leading)
-                }.textCase(.uppercase).font(.system(size: 10, weight: .bold))
+                }.textCase(.uppercase).fitTrackFont(size: 10, weight: .bold)
                     .foregroundStyle(FitTrackStyle.muted).padding(12).background(FitTrackStyle.background)
                 ForEach(Array(exercise.sets.enumerated()), id: \.element.id) { index, set in
                     Divider()
@@ -138,23 +157,24 @@ struct ActiveWorkoutView: View {
                             RoundedRectangle(cornerRadius: 7)
                                 .fill(set.isComplete ? FitTrackStyle.accent : FitTrackStyle.surface)
                                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(set.isComplete ? FitTrackStyle.accent : FitTrackStyle.line, lineWidth: 2))
-                                .overlay { if set.isComplete { Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white) } }
+                                .overlay { if set.isComplete { Image(systemName: "checkmark").fitTrackFont(size: 13, weight: .heavy).foregroundStyle(.white) } }
                                 .frame(width: 22, height: 22).frame(width: 40, height: 54, alignment: .leading)
-                        }.accessibilityLabel("Set \(index + 1)")
-                            .accessibilityIdentifier("set-\(index)")
+                        }.accessibilityIdentifier("workoutSet.\(index)").accessibilityLabel("Set \(index + 1)")
                             .accessibilityValue(set.isComplete ? "Complete" : "Incomplete")
                             .accessibilityHint("Toggle set completion")
                         Text(weightUnit.label(pounds: set.weight)).frame(maxWidth: .infinity, alignment: .leading)
                         Text("\(set.reps)").frame(maxWidth: .infinity, alignment: .leading)
                         Text("\(set.rest) sec").frame(maxWidth: .infinity, alignment: .leading)
-                    }.font(.system(size: 14)).padding(.horizontal, 16)
+                    }.fitTrackFont(size: 14).padding(.horizontal, 16)
                         .foregroundStyle(set.isComplete ? FitTrackStyle.muted : FitTrackStyle.ink)
                 }
             }.background(FitTrackStyle.surface).clipShape(RoundedRectangle(cornerRadius: 18))
                 .shadow(color: FitTrackStyle.ink.opacity(0.04), radius: 7, y: 3)
+            }
             Text("Check each set when you finish it. Your plan sets the targets based on your goals.")
-                .font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted)
-            HStack(spacing: 12) {
+                .fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted)
+            let actionLayout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+            actionLayout {
                 Button("↔ Find alternative") { showAlternatives = true }.buttonStyle(FitTrackOutline(height: 49))
                     .accessibilityIdentifier("rerouteExercise")
                 Button("Skip exercise →") { confirmSkip = true }
@@ -163,16 +183,15 @@ struct ActiveWorkoutView: View {
             }.padding(.top, 13)
             Button(session.currentIndex == session.exercises.count - 1 ? "FINISH WORKOUT" : "COMPLETE EXERCISE →") {
                 store.advanceExercise()
-            }.buttonStyle(FitTrackPrimary(height: 54, radius: 14)).disabled(!session.canAdvance).padding(.top, 14)
-                .accessibilityIdentifier("completeExercise")
+            }.buttonStyle(FitTrackPrimary(height: 54, radius: 14)).disabled(!session.canAdvance).padding(.top, 14).accessibilityIdentifier("advanceExercise")
             Text(session.canAdvance ? "All sets complete · ready to continue" : "Complete every set to continue")
-                .font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted).frame(maxWidth: .infinity)
+                .fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted).frame(maxWidth: .infinity)
         }
     }
 
     private func completion(_ session: WorkoutSession) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            Image(systemName: "checkmark.circle.fill").font(.system(size: 44)).foregroundStyle(FitTrackStyle.accent)
+            Image(systemName: "checkmark.circle.fill").fitTrackFont(size: 44).foregroundStyle(FitTrackStyle.accent)
             Text("Workout complete!").font(.title.bold())
             Text("\(session.name) · \(session.completedCount) of \(session.exercises.count) exercises completed")
                 .foregroundStyle(FitTrackStyle.muted)
@@ -190,6 +209,7 @@ struct ActiveWorkoutView: View {
 }
 
 private struct SetEditorView: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     @State var sets: [PlannedSet]
     let unit: WeightUnit
     let onSave: ([PlannedSet]) -> Void
@@ -206,7 +226,8 @@ private struct SetEditorView: View {
                     ForEach($sets) { $set in
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Set \((sets.firstIndex(where: { $0.id == set.id }) ?? 0) + 1)").font(.headline)
-                            HStack {
+                            let fieldsLayout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())
+                            fieldsLayout {
                                 VStack {
                                     Text("Weight (\(unit.symbol))")
                                     TextField("Weight", value: Binding(get: {
