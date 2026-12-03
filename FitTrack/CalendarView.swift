@@ -24,7 +24,7 @@ struct WorkoutCalendarView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width > 700
+            let wide = geometry.size.width > 700 && !dynamicType.isAccessibilitySize
             let compact = geometry.size.height < 720
             let data = snapshot
             ScrollView {
@@ -38,7 +38,10 @@ struct WorkoutCalendarView: View {
                         }
                     } else {
                         modeSwitch
-                        calendarCard(data, compact: compact)
+                        ScrollView(.horizontal) {
+                            calendarCard(data, compact: compact)
+                                .frame(minWidth: dynamicType.isAccessibilitySize ? 640 : max(0, geometry.size.width - 40))
+                        }
                         legend
                         details(data)
                         statistics(data)
@@ -84,11 +87,11 @@ struct WorkoutCalendarView: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Calendar").font(.system(size: 25, weight: .bold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
+                Text("Calendar").fitTrackFont(size: 25, weight: .bold).tracking(-0.8).accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 8)
             Button("Today") { state.goToToday() }
-                .font(.system(size: 12, weight: .bold)).foregroundStyle(FitTrackStyle.accent)
+                .fitTrackFont(size: 12, weight: .bold).foregroundStyle(FitTrackStyle.accent)
                 .padding(.horizontal, 12).frame(minHeight: 36)
                 .background(FitTrackStyle.pale).clipShape(RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("Go to today")
@@ -100,7 +103,7 @@ struct WorkoutCalendarView: View {
         HStack(spacing: 4) {
             ForEach(WorkoutCalendarState.Mode.allCases, id: \.self) { mode in
                 Button { state.setMode(mode) } label: {
-                    Text(mode.rawValue).font(.system(size: 12, weight: .bold))
+                    Text(mode.rawValue).fitTrackFont(size: 12, weight: .bold)
                         .foregroundStyle(state.mode == mode ? FitTrackStyle.accent : FitTrackStyle.muted)
                         .frame(maxWidth: .infinity, minHeight: 30)
                         .background(state.mode == mode ? FitTrackStyle.surface : .clear)
@@ -114,7 +117,7 @@ struct WorkoutCalendarView: View {
     private func calendarCard(_ data: WorkoutCalendarSnapshot, compact: Bool) -> some View {
         VStack(spacing: compact ? 5 : 9) {
             HStack {
-                Text(periodTitle).font(.system(size: 15, weight: .bold)).lineLimit(2)
+                Text(periodTitle).fitTrackFont(size: 15, weight: .bold).lineLimit(2)
                     .accessibilityIdentifier("calendarPeriod")
                 Spacer(minLength: 4)
                 arrow("chevron.left", label: "Previous period", direction: -1)
@@ -125,7 +128,7 @@ struct WorkoutCalendarView: View {
                     ForEach(state.months, id: \.self) { month in
                         Button { state.openMonth(month) } label: {
                             VStack(spacing: 4) {
-                                Text(format(month, "MMM")).font(.system(size: 11, weight: .bold))
+                                Text(format(month, "MMM")).fitTrackFont(size: 11, weight: .bold)
                                 HStack(spacing: 3) {
                                     ForEach([WorkoutDayStatus.complete, .partial, .skipped, .rest, .planned], id: \.self) { status in
                                         Circle().fill(data.count(status, month: month) > 0 ? status.fill : .clear).frame(width: 5, height: 5)
@@ -137,11 +140,11 @@ struct WorkoutCalendarView: View {
                         }.buttonStyle(.plain).accessibilityLabel(format(month, "MMMM yyyy"))
                     }
                 }
-                Text("Tap a month to open its calendar.").font(.system(size: 10)).foregroundStyle(FitTrackStyle.muted)
+                Text("Tap a month to open its calendar.").fitTrackFont(size: 10).foregroundStyle(FitTrackStyle.muted)
             } else {
                 LazyVGrid(columns: columns, spacing: compact ? 1 : 3) {
                     ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, day in
-                        Text(day).font(.system(size: 11, weight: .bold)).foregroundStyle(FitTrackStyle.tabMuted)
+                        Text(day).fitTrackFont(size: 11, weight: .bold).foregroundStyle(FitTrackStyle.tabMuted)
                             .frame(maxWidth: .infinity).padding(.bottom, 4).accessibilityHidden(true)
                     }
                     ForEach(state.dates, id: \.self) { date in dayButton(date, data: data, compact: compact) }
@@ -152,7 +155,7 @@ struct WorkoutCalendarView: View {
 
     private func arrow(_ symbol: String, label: String, direction: Int) -> some View {
         Button { state.shift(direction) } label: {
-            Image(systemName: symbol).font(.system(size: 12, weight: .bold))
+            Image(systemName: symbol).fitTrackFont(size: 12, weight: .bold)
                 .frame(width: 28, height: 28).background(FitTrackStyle.surface)
                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(FitTrackStyle.line.opacity(0.5)))
         }.accessibilityLabel(label)
@@ -166,9 +169,9 @@ struct WorkoutCalendarView: View {
         let size: CGFloat = dynamicType.isAccessibilitySize ? 40 : compact ? 26 : 30
         return Button { state.select(date) } label: {
             Text("\(state.calendar.component(.day, from: date))")
-                .font(.system(size: 12, weight: today ? .heavy : .regular))
+                .fitTrackFont(size: 12, weight: today ? .heavy : .regular)
                 .foregroundStyle(status?.ink ?? (other ? FitTrackStyle.line : FitTrackStyle.ink))
-                .frame(width: size, height: size).background(status?.fill ?? .clear).clipShape(Circle())
+                .frame(minWidth: size, minHeight: size).background(status?.fill ?? .clear).clipShape(Circle())
                 .overlay(Circle().stroke(today ? FitTrackStyle.accent : .clear, lineWidth: 2))
                 .overlay(Circle().stroke(selected ? FitTrackStyle.ink : .clear, lineWidth: 2).padding(-3))
                 .frame(maxWidth: .infinity)
@@ -188,12 +191,12 @@ struct WorkoutCalendarView: View {
             HStack(spacing: 4) {
                 Circle().fill(status.fill).frame(width: 8, height: 8)
                 Text(status == .complete ? "Completed" : status == .planned ? "Scheduled" : status.rawValue.capitalized)
-            }.font(.system(size: 9)).foregroundStyle(FitTrackStyle.muted)
+            }.fitTrackFont(size: 9).foregroundStyle(FitTrackStyle.muted)
         }
         HStack(spacing: 4) {
             Circle().stroke(FitTrackStyle.accent, lineWidth: 2).frame(width: 9, height: 9)
             Text("Today")
-        }.font(.system(size: 9)).foregroundStyle(FitTrackStyle.muted)
+        }.fitTrackFont(size: 9).foregroundStyle(FitTrackStyle.muted)
     }
 
     private func details(_ data: WorkoutCalendarSnapshot) -> some View {
@@ -227,7 +230,7 @@ struct WorkoutCalendarView: View {
             }
             if assignment != nil {
                 Button(assignment?.isRestDay == true ? "Remove rest day" : "Remove scheduled workout", role: .destructive) { confirmRemoveSchedule = true }
-                    .font(.system(size: 12)).frame(minHeight: 36)
+                    .fitTrackFont(size: 12).frame(minHeight: 36)
             }
         }
     }
@@ -235,7 +238,7 @@ struct WorkoutCalendarView: View {
     private func detailCard(_ record: CalendarWorkoutRecord?) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(format(state.selected, "EEEE, MMMM d, yyyy").uppercased())
-                .font(.system(size: 10, weight: .heavy)).tracking(0.7).foregroundStyle(FitTrackStyle.accent)
+                .fitTrackFont(size: 10, weight: .heavy).tracking(0.7).foregroundStyle(FitTrackStyle.accent)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { detailTitle(record); detailBadge(record) }
                 VStack(alignment: .leading, spacing: 5) { detailTitle(record); detailBadge(record) }
@@ -249,19 +252,19 @@ struct WorkoutCalendarView: View {
     }
     private func detailTitle(_ record: CalendarWorkoutRecord?) -> some View {
         Text(record?.title ?? (state.selected < state.today ? "No workout recorded" : "No workout scheduled"))
-            .font(.system(size: 16, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+            .fitTrackFont(size: 16, weight: .bold).fixedSize(horizontal: false, vertical: true)
     }
     private func detailBadge(_ record: CalendarWorkoutRecord?) -> some View {
         let today = state.calendar.isDate(state.selected, inSameDayAs: state.today)
         return Text((record?.status.label ?? "No workout") + (today ? " · Today" : ""))
-            .font(.system(size: 10, weight: .semibold)).foregroundStyle(record?.status.ink ?? FitTrackStyle.muted)
+            .fitTrackFont(size: 10, weight: .semibold).foregroundStyle(record?.status.ink ?? FitTrackStyle.muted)
             .padding(.horizontal, 7).padding(.vertical, 5).background(record?.status.fill ?? FitTrackStyle.detail)
             .clipShape(Capsule()).fixedSize(horizontal: true, vertical: false)
     }
     private func detailStat(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 9)).foregroundStyle(FitTrackStyle.muted)
-            Text(value).font(.system(size: 12, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+            Text(title).fitTrackFont(size: 9).foregroundStyle(FitTrackStyle.muted)
+            Text(value).fitTrackFont(size: 12, weight: .bold).fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 7).padding(.horizontal, 9)
             .background(FitTrackStyle.detail).clipShape(RoundedRectangle(cornerRadius: 9))
     }
@@ -278,16 +281,16 @@ struct WorkoutCalendarView: View {
     }
     private func statistic(_ title: String, number: Int, color: Color, ink: Color, flame: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(number)\(flame ? " 🔥" : "")").font(.system(size: 17, weight: .bold)).foregroundStyle(ink)
-            Text(title).font(.system(size: 9)).foregroundStyle(FitTrackStyle.muted)
+            Text("\(number)\(flame ? " 🔥" : "")").fitTrackFont(size: 17, weight: .bold).foregroundStyle(ink)
+            Text(title).fitTrackFont(size: 9).foregroundStyle(FitTrackStyle.muted)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 7).padding(.horizontal, 8)
             .background(color).clipShape(RoundedRectangle(cornerRadius: 12))
     }
     private func sectionTitle(_ title: String, subtitle: String) -> some View {
         HStack {
-            Text(title).font(.system(size: 14, weight: .bold))
+            Text(title).fitTrackFont(size: 14, weight: .bold)
             Spacer(minLength: 4)
-            Text(subtitle).font(.system(size: 10)).foregroundStyle(FitTrackStyle.muted)
+            Text(subtitle).fitTrackFont(size: 10).foregroundStyle(FitTrackStyle.muted)
         }
     }
     private var periodTitle: String {

@@ -126,7 +126,7 @@ struct PlanEditorView: View {
                         Button { draft.toggle(exercise) } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: selected ? "checkmark.square.fill" : "square")
-                                    .font(.system(size: 20)).foregroundStyle(FitTrackStyle.accent)
+                                    .fitTrackFont(size: 20).foregroundStyle(FitTrackStyle.accent)
                                 Text(exercise.name).font(.subheadline).foregroundStyle(FitTrackStyle.ink)
                                 Spacer()
                             }.frame(minHeight: 44).contentShape(Rectangle())

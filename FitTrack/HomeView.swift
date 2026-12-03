@@ -12,12 +12,14 @@ struct HomeView: View {
         var id: String { rawValue }
     }
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
-                    if geometry.size.width > 700 {
+                    if geometry.size.width > 700 && !textSize.isAccessibilitySize {
                         HStack(alignment: .top, spacing: 24) {
                             VStack(spacing: 18) { gym; planActions }.frame(maxWidth: .infinity)
                             todayWorkout.frame(maxWidth: .infinity)
@@ -56,33 +58,35 @@ struct HomeView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("FITTRACK").font(.system(size: 12, weight: .heavy)).tracking(1.4)
+            Text("FITTRACK").fitTrackFont(size: 12, weight: .heavy).tracking(1.4)
                 .foregroundStyle(FitTrackStyle.accent).padding(.bottom, 9)
-            HStack {
-                Text("Hi, \(displayName)").font(.system(size: 26, weight: .bold)).tracking(-0.7)
+            let headerLayout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())
+            headerLayout {
+                Text("Hi, \(displayName)").fitTrackFont(size: 26, weight: .bold).tracking(-0.7)
                 Spacer()
-                Text("🔥 \(store.streak)-day streak").font(.system(size: 14, weight: .heavy))
+                Text("🔥 \(store.streak)-day streak").fitTrackFont(size: 14, weight: .heavy)
                     .foregroundStyle(Color(red: 0.53, green: 0.32, blue: 0.09))
                     .padding(.horizontal, 11).padding(.vertical, 8)
                     .background(Color(red: 1, green: 0.94, blue: 0.86)).clipShape(Capsule())
             }
             Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                .font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted)
+                .fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted)
         }
     }
 
     private var gym: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Current gym").font(.system(size: 16, weight: .bold))
-            HStack {
+            Text("Current gym").fitTrackFont(size: 16, weight: .bold)
+            let gymLayout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout())
+            gymLayout {
                 VStack(alignment: .leading, spacing: 5) {
                     Eyebrow(text: "Your location")
-                    Text(store.gymName).font(.system(size: 18, weight: .bold))
-                    Text("Columbus, OH").font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted)
+                    Text(store.gymName).fitTrackFont(size: 18, weight: .bold)
+                    Text("Columbus, OH").fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted)
                 }
                 Spacer()
                 Button("Find gyms →") { sheet = .gyms }
-                    .font(.system(size: 12, weight: .bold)).padding(10)
+                    .fitTrackFont(size: 12, weight: .bold).padding(10)
                     .background(FitTrackStyle.pale).clipShape(RoundedRectangle(cornerRadius: 10))
             }.fitTrackCard()
         }
@@ -96,14 +100,14 @@ struct HomeView: View {
         let done = store.hasPendingSession ? session?.completedCount ?? 0 : 0
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Today's workout").font(.system(size: 16, weight: .bold))
+                Text("Today's workout").fitTrackFont(size: 16, weight: .bold)
                 Spacer()
-                Text(Date.now.formatted(.dateTime.month(.abbreviated).day())).font(.system(size: 12))
+                Text(Date.now.formatted(.dateTime.month(.abbreviated).day())).fitTrackFont(size: 12)
                     .foregroundStyle(FitTrackStyle.muted)
             }
             VStack(spacing: 12) {
                 HStack(alignment: .top) {
-                    Text(isRestDay ? "Rest Day" : title).font(.system(size: 19, weight: .bold))
+                    Text(isRestDay ? "Rest Day" : title).fitTrackFont(size: 19, weight: .bold)
                     Spacer()
                     StatusPill(text: isRestDay ? "Rest day" : store.hasActiveSession ? "In progress" : store.hasPendingSession ? "Ready to save" : "Scheduled")
                 }
@@ -122,8 +126,8 @@ struct HomeView: View {
 
     private func detail(_ label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 10)).foregroundStyle(FitTrackStyle.muted)
-            Text(value).font(.system(size: 13, weight: .semibold))
+            Text(label).fitTrackFont(size: 10).foregroundStyle(FitTrackStyle.muted)
+            Text(value).fitTrackFont(size: 13, weight: .semibold)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
             .background(FitTrackStyle.detail).clipShape(RoundedRectangle(cornerRadius: 10))
     }
@@ -131,14 +135,14 @@ struct HomeView: View {
     private var planActions: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Workout plans").font(.system(size: 16, weight: .bold))
+                Text("Workout plans").fitTrackFont(size: 16, weight: .bold)
                 Spacer()
-                Button("View all →") { sheet = .plans }.font(.system(size: 12, weight: .bold))
+                Button("View all →") { sheet = .plans }.fitTrackFont(size: 12, weight: .bold)
             }
             Button("＋ Create workout plan") { sheet = .create }.buttonStyle(FitTrackOutline())
             Text(store.plans.last.map { "\($0.name) · \($0.exercises.count) exercises · \(store.plans.count) plans saved" }
                  ?? "No plans saved yet.")
-                .font(.system(size: 12)).foregroundStyle(FitTrackStyle.muted)
+                .fitTrackFont(size: 12).foregroundStyle(FitTrackStyle.muted)
         }
     }
 
