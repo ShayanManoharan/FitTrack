@@ -99,6 +99,24 @@ struct LocationServiceTests {
         #expect(service.status == .denied && service.location == nil)
     }
 
+    @Test func unansweredPermissionRequestTimesOutAndAllowsManualSelection() async throws {
+        let manager = StubLocationManager()
+        let service = LocationService(manager: manager, requestTimeout: .milliseconds(10))
+        service.requestLocation()
+        while service.isLoading { await Task.yield() }
+        if case .unavailable = service.status { } else { Issue.record("Expected permission timeout") }
+        #expect(service.location == nil && manager.locationRequests == 0)
+        let suite = "LocationResilience.\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = WorkoutStore(defaults: defaults, saveRemote: { _, _ in })
+        store.selectGym("north-recreation")
+        #expect(store.gymID == "north-recreation")
+        service.requestLocation()
+        #expect(manager.permissionRequests == 2)
+        service.cancel()
+    }
+
     @Test func stalledLocationRequestTimesOutAndRemainsRetryable() async {
         let manager = StubLocationManager()
         manager.authorizationStatus = .authorizedWhenInUse
