@@ -13,6 +13,8 @@ final class SavedWorkoutsStore: ObservableObject {
     private var nextCursor: WorkoutPageCursor?
     private var hasMorePages = true
     private var loadsAllPages = false
+    private var refreshPending = false
+    private var refreshAllPending = false
 
     init(repository: any SavedWorkoutRepository = WorkoutRepository()) {
         self.repository = repository
@@ -60,6 +62,7 @@ final class SavedWorkoutsStore: ObservableObject {
         repository.fetchWorkouts(after: nextCursor, pageSize: Self.pageSize) { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }
+                defer { self.runPendingRefresh() }
                 switch result {
                 case .success(let page):
                     let existingIDs = Set(self.workouts.map(\.id))
@@ -82,11 +85,16 @@ final class SavedWorkoutsStore: ObservableObject {
     }
 
     func refresh() {
-        loadFirstPage()
+        if isBusy { refreshPending = true }
+        else { loadFirstPage() }
     }
 
     func refreshAllPages() {
-        guard !isBusy else { return }
+        guard !isBusy else {
+            refreshPending = true
+            refreshAllPending = true
+            return
+        }
         workouts = []
         nextCursor = nil
         hasMorePages = true
@@ -94,6 +102,15 @@ final class SavedWorkoutsStore: ObservableObject {
         isBusy = true
         errorMessage = nil
         fetchNextPage()
+    }
+
+    private func runPendingRefresh() {
+        guard !isBusy, refreshPending else { return }
+        let all = refreshAllPending
+        refreshPending = false
+        refreshAllPending = false
+        if all { refreshAllPages() }
+        else { loadFirstPage() }
     }
 
     func rename(_ workout: Workout, to name: String, onSuccess: @escaping () -> Void) {
@@ -110,6 +127,7 @@ final class SavedWorkoutsStore: ObservableObject {
         repository.updateWorkout(updated) { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }
+                defer { self.runPendingRefresh() }
                 self.isBusy = false
                 switch result {
                 case .success:
@@ -123,16 +141,19 @@ final class SavedWorkoutsStore: ObservableObject {
         }
     }
 
-    func delete(_ workout: Workout) {
+    func delete(_ workout: Workout, onSuccess: @escaping () -> Void = {}) {
         guard !isBusy else { return }
         isBusy = true
         errorMessage = nil
         repository.deleteWorkout(id: workout.id) { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }
+                defer { self.runPendingRefresh() }
                 self.isBusy = false
                 switch result {
-                case .success: self.workouts.removeAll { $0.id == workout.id }
+                case .success:
+                    self.workouts.removeAll { $0.id == workout.id }
+                    onSuccess()
                 case .failure(let error): self.errorMessage = error.localizedDescription
                 }
             }

@@ -18,31 +18,16 @@ final class WorkoutStore: ObservableObject {
     private let saveRemote: @MainActor (Workout, @escaping (Result<Void, Error>) -> Void) -> Void
     private let onWorkoutSaved: (() -> Void)?
 
-    static let gyms = [(id: "rpac", name: "RPAC"),
-                       (id: "north-recreation", name: "North Recreation Center"),
-                       (id: "adventure-recreation", name: "Adventure Recreation Center")]
+    static let gyms = GymCatalog.gyms
     var gymName: String { Self.gyms.first { $0.id == gymID }?.name ?? "RPAC" }
     var todayPlan: WorkoutPlan { scheduledWorkout(on: Date())?.plan ?? plans.first ?? WorkoutCatalog.defaultPlan }
     var hasActiveSession: Bool { session != nil && session?.finishedAt == nil }
     var hasPendingSession: Bool { session != nil && !isSaved }
-    var streak: Int {
-        let calendar = Calendar.current
-        let days = Set(history.filter { $0.completedCount == $0.exercises.count }
-            .map { calendar.startOfDay(for: $0.finishedAt ?? $0.startedAt) })
-        var date = calendar.startOfDay(for: Date())
-        if !days.contains(date) { date = calendar.date(byAdding: .day, value: -1, to: date)! }
-        var count = 0
-        while days.contains(date) {
-            count += 1
-            date = calendar.date(byAdding: .day, value: -1, to: date)!
-        }
-        return count
-    }
 
     init(defaults: UserDefaults = .standard,
          authRepository: AuthRepository = AuthRepository(),
-         saveRemote: (@MainActor (Workout, @escaping (Result<Void, Error>) -> Void) -> Void)? = nil,
-         onWorkoutSaved: (() -> Void)? = nil) {
+         onWorkoutSaved: (() -> Void)? = nil,
+         saveRemote: (@MainActor (Workout, @escaping (Result<Void, Error>) -> Void) -> Void)? = nil) {
         self.defaults = defaults
         self.authRepository = authRepository
         self.requiresAuthentication = saveRemote == nil
@@ -105,6 +90,16 @@ final class WorkoutStore: ObservableObject {
         persist()
     }
     func deletePlan(_ id: UUID) { plans.removeAll { $0.id == id }; persist() }
+
+    func removeSavedWorkout(id: String) {
+        history.removeAll { $0.id.uuidString == id }
+        if isSaved && session?.id.uuidString == id {
+            session = nil
+            isSaved = false
+            saveMessage = nil
+        }
+        persist()
+    }
 
     func scheduledWorkout(on date: Date, calendar: Calendar = Calendar(identifier: .gregorian)) -> ScheduledWorkout? {
         scheduledWorkouts.first { $0.isOn(date, calendar: calendar) }
