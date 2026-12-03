@@ -6,7 +6,9 @@ struct ContentView: View {
     var body: some View {
         Group {
 #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("--ui-testing-login") {
+            if let suite = ResilienceUITestRoot.requestedSuite {
+                ResilienceUITestRoot(suite: suite, auth: authViewModel)
+            } else if ProcessInfo.processInfo.arguments.contains("--ui-testing-login") {
                 LoginView()
             } else if ProcessInfo.processInfo.arguments.contains("--ui-testing-workout") {
                 WorkoutUITestScreen()
@@ -82,6 +84,9 @@ private struct SignedInContentView: View {
                 if phase == .active {
                     activation += 1
                     Task { await auth.refreshAccount() }
+                } else {
+                    // Persist on inactive as well as background; termination has no guaranteed callback.
+                    store.persist()
                 }
             }
             .onDisappear { reminders.cancel(userID: userID) }
